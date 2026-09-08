@@ -38,8 +38,7 @@ function logout() {
       <RouterView />
     </main>
     <footer class="site-footer">
-      <span>CampusEnroll · 遗留教务系统增量式现代化</span>
-      <span>所有业务请求统一经由 API Gateway</span>
+      <span>CampusEnroll · 智慧选课中心</span>
     </footer>
   </div>
 </template>

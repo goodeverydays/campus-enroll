@@ -39,7 +39,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .student-avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--mint); font-weight: 800; }
 .text-button { border: 0; background: none; color: #6d7b74; cursor: pointer; padding: 7px; }
 main { flex: 1; }
-.site-footer { display: flex; justify-content: space-between; padding: 24px max(24px, calc((100vw - 1180px) / 2)); background: var(--forest); color: rgba(255,255,255,.72); font-size: 12px; }
+.site-footer { display: flex; justify-content: center; padding: 24px max(24px, calc((100vw - 1180px) / 2)); background: var(--forest); color: rgba(255,255,255,.72); font-size: 12px; }
 
 .hero-band { min-height: 350px; display: grid; align-items: center; color: white; background: radial-gradient(circle at 78% 12%, rgba(198,146,59,.32), transparent 28%), linear-gradient(125deg, #102f25, #1d4b3a); overflow: hidden; position: relative; }
 .hero-band::after { content: ""; position: absolute; width: 360px; height: 360px; border: 1px solid rgba(255,255,255,.12); border-radius: 50%; right: 5%; bottom: -65%; box-shadow: 0 0 0 58px rgba(255,255,255,.025), 0 0 0 116px rgba(255,255,255,.02); }

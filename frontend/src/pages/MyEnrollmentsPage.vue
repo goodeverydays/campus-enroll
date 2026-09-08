@@ -39,11 +39,10 @@ async function drop(item: EnrollmentView) {
     if (result.status === 'FAILED') {
       throw new ApiError(result.failureMessage || '退课失败', 409, undefined, result.requestId);
     }
-    message.value = `退课成功，请求号 ${result.requestId}`;
+    message.value = '退课成功';
     await load();
   } catch (error) {
-    const requestId = error instanceof ApiError && error.requestId ? `（请求 ${error.requestId}）` : '';
-    errorMessage.value = `${error instanceof Error ? error.message : '退课失败'}${requestId}`;
+    errorMessage.value = error instanceof Error ? error.message : '退课失败，请稍后重试';
   } finally {
     droppingCourseId.value = null;
   }
@@ -55,7 +54,7 @@ onMounted(load);
 <template>
   <section class="page-container content-section">
     <div class="section-heading large-heading">
-      <div><p class="eyebrow">My enrollments</p><h1>我的课程</h1><p>这里展示已正式落库的选课结果。</p></div>
+      <div><h1>我的课程</h1><p>这里展示你已选择的课程。</p></div>
       <RouterLink class="button button-secondary" to="/courses">继续选课</RouterLink>
     </div>
     <p v-if="message" class="alert alert-success">{{ message }}</p>
@@ -64,8 +63,8 @@ onMounted(load);
     <div v-else-if="items.length" class="enrollment-list">
       <article v-for="item in items" :key="item.id" class="enrollment-row">
         <div class="enrollment-course">
-          <span class="course-code">{{ item.course?.code || `COURSE-${item.courseId}` }}</span>
-          <div><h3>{{ item.course?.name || '课程信息加载中' }}</h3><p>{{ item.course?.credits }} 学分 · 教学班 {{ item.offeringId }}</p></div>
+          <span v-if="item.course?.code" class="course-code">{{ item.course.code }}</span>
+          <div><h3>{{ item.course?.name || '课程信息暂不可用' }}</h3><p>{{ item.course?.credits }} 学分</p></div>
         </div>
         <div class="enrollment-meta"><StatusChip :status="item.status" /><span>选课时间 {{ new Date(item.enrolledAt).toLocaleString('zh-CN') }}</span></div>
         <button class="button button-danger" type="button" :disabled="droppingCourseId === item.courseId" @click="drop(item)">

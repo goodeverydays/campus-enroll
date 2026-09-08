@@ -62,7 +62,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         response.headers.get('X-Request-Id') || undefined,
       );
     }
-    throw new ApiError('服务返回了无法解析的响应', response.status);
+    throw new ApiError('服务暂时不可用，请稍后重试', response.status);
   }
   if (!response.ok || envelope.code !== 0) {
     if (response.status === 401) {

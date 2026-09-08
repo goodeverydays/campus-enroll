@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ApiError, api } from '../api';
+import { api } from '../api';
 import StatusChip from '../components/StatusChip.vue';
 import type { CourseSummary, PageResponse, Semester } from '../types';
 
@@ -21,9 +21,7 @@ async function load(page = 0) {
     courses.value = await api.getCourses({ keyword: keyword.value.trim(), semesterId: semesterId.value, page, size: 12 });
     await router.replace({ query: { keyword: keyword.value.trim() || undefined, semesterId: semesterId.value } });
   } catch (error) {
-    errorMessage.value = error instanceof ApiError && error.requestId
-      ? `${error.message}（请求 ${error.requestId}）`
-      : error instanceof Error ? error.message : '课程加载失败';
+    errorMessage.value = error instanceof Error ? error.message : '课程加载失败，请稍后重试';
   } finally {
     loading.value = false;
   }
@@ -43,14 +41,13 @@ onMounted(async () => {
   <section class="hero-band">
     <div class="page-container hero-content">
       <div>
-        <p class="eyebrow">2026 智慧教学服务</p>
+        <p class="eyebrow">智慧选课服务</p>
         <h1>找到合适的课程，<br /><em>把名额留给热爱。</em></h1>
-        <p>统一查看课程、教学班和剩余容量；选课请求异步处理，结果全程可追踪。</p>
+        <p>统一查看课程、教学班和剩余名额，轻松安排本学期课程。</p>
       </div>
       <div class="hero-metric">
         <strong>{{ courses.totalElements }}</strong>
         <span>门可选课程</span>
-        <small>数据实时来自 Course Service</small>
       </div>
     </div>
   </section>
@@ -66,7 +63,7 @@ onMounted(async () => {
         <select v-model="semesterId">
           <option :value="undefined">全部学期</option>
           <option v-for="semester in semesters" :key="semester.id" :value="semester.id">
-            {{ semester.name }} · {{ semester.status }}
+            {{ semester.name }}
           </option>
         </select>
       </label>
@@ -74,7 +71,7 @@ onMounted(async () => {
     </form>
 
     <div class="section-heading">
-      <div><p class="eyebrow">Course catalog</p><h2>课程广场</h2></div>
+      <div><h2>课程广场</h2></div>
       <span class="muted">共 {{ courses.totalElements }} 条结果</span>
     </div>
 

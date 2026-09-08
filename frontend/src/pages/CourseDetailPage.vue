@@ -57,11 +57,10 @@ async function enroll() {
     if (result.status === 'FAILED') {
       throw new ApiError(result.failureMessage || '选课失败', 409, undefined, result.requestId);
     }
-    message.value = `选课成功，请求号 ${result.requestId}`;
+    message.value = '选课成功';
     await load();
   } catch (error) {
-    const requestId = error instanceof ApiError && error.requestId ? `（请求 ${error.requestId}）` : '';
-    errorMessage.value = `${error instanceof Error ? error.message : '选课失败'}${requestId}`;
+    errorMessage.value = error instanceof Error ? error.message : '选课失败，请稍后重试';
   } finally {
     actionCourseId.value = null;
   }
@@ -80,7 +79,7 @@ onMounted(load);
         <div>
           <div class="course-card-top"><span class="course-code">{{ course.code }}</span><StatusChip :status="course.status" /></div>
           <h1>{{ course.name }}</h1>
-          <p>{{ course.credits }} 学分 · {{ course.totalHours }} 学时 · 院系编号 {{ course.departmentId || '未设置' }}</p>
+          <p>{{ course.credits }} 学分 · {{ course.totalHours }} 学时</p>
         </div>
         <div class="detail-summary"><strong>{{ openOfferings.length }}</strong><span>个开放教学班</span></div>
       </div>
@@ -88,7 +87,7 @@ onMounted(load);
       <p v-if="message" class="alert alert-success" role="status">{{ message }}</p>
       <p v-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</p>
 
-      <div class="section-heading"><div><p class="eyebrow">Available sections</p><h2>教学班与余量</h2></div></div>
+      <div class="section-heading"><div><h2>教学班与余量</h2></div></div>
       <div v-if="offerings.length" class="offering-list">
         <article v-for="detail in offerings" :key="detail.offering.id" class="offering-card">
           <div class="offering-main">
