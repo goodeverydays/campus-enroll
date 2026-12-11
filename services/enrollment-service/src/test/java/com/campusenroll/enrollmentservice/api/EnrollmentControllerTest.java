@@ -42,7 +42,7 @@ class EnrollmentControllerTest {
 
     @Test
     void TestEnrollTrustedStudentReturnsAcceptedPendingResult() throws Exception {
-        when(enrollmentService.enroll(42L, "enroll-42", 100L, null))
+        when(enrollmentService.enroll(42L, "enroll-42", 100L, null, false))
                 .thenReturn(requestResponse());
 
         mockMvc.perform(post("/api/v1/enrollments")
@@ -56,7 +56,27 @@ class EnrollmentControllerTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.courseId").value(100));
-        verify(enrollmentService).enroll(42L, "enroll-42", 100L, null);
+        verify(enrollmentService).enroll(42L, "enroll-42", 100L, null, false);
+    }
+
+    @Test
+    void optInMapsCommittedAndPendingResponsesToTheirHttpStatuses() throws Exception {
+        var pending = requestResponse();
+        var terminal = new EnrollmentRequestResponse(pending.requestId(), 100L, 200L, 300L,
+                "ENROLL", "SUCCESS", null, null, pending.requestedAt(), pending.requestedAt());
+        when(enrollmentService.enroll(42L, "section-02", 100L, 200L, true))
+                .thenReturn(terminal, pending);
+        var request = post("/api/v1/enrollments")
+                .header("X-Student-Id", "42")
+                .header("Idempotency-Key", "section-02")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"courseId\":100,\"offeringId\":200,\"waitForCompletion\":true}");
+
+        mockMvc.perform(request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.offeringId").value(200));
+        mockMvc.perform(request).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.status").value("PENDING"));
     }
 
     @Test

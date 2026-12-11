@@ -164,7 +164,7 @@ export const api = {
     return request('/api/v1/enrollments', {
       method: 'POST',
       headers: { 'Idempotency-Key': `enroll-${crypto.randomUUID()}` },
-      body: JSON.stringify({ courseId, offeringId }),
+      body: JSON.stringify({ courseId, offeringId, waitForCompletion: true }),
     });
   },
 

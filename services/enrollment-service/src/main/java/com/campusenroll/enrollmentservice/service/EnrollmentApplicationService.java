@@ -53,10 +53,11 @@ public class EnrollmentApplicationService {
     }
 
     public EnrollmentRequestResponse enroll(long studentId, String idempotencyKey, long courseId) {
-        return enroll(studentId, idempotencyKey, courseId, null);
+        return enroll(studentId, idempotencyKey, courseId, null, false);
     }
 
-    public EnrollmentRequestResponse enroll(long studentId, String idempotencyKey, long courseId, Long offeringId) {
+    public EnrollmentRequestResponse enroll(long studentId, String idempotencyKey, long courseId, Long offeringId,
+            boolean waitForCompletion) {
         var existing = repository.findRequestByIdempotency(studentId, idempotencyKey);
         if (existing.isPresent()) {
             validateReplay(existing.get(), ENROLL, courseId);
@@ -85,6 +86,9 @@ public class EnrollmentApplicationService {
             return EnrollmentRequestResponse.from(registration.request());
         }
         var request = registration.request();
+        if (!waitForCompletion) {
+            return queueEnrollment(request, candidate);
+        }
         var latch = replies.register(request.requestId());
         try {
             var accepted = queueEnrollment(request, candidate);

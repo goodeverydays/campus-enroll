@@ -226,6 +226,11 @@ Phase 5 RabbitMQ 异步选课验证：
 该脚本明确要求首次选课和再次选课返回 HTTP `202` / `PENDING`，随后轮询请求状态直到
 Worker 写入 `SUCCESS`；同时检查 RabbitMQ 主队列已清空且存在活动消费者。
 
+新版网页在 `POST /api/v1/enrollments` 的 JSON 请求体中发送可选字段
+`"waitForCompletion": true`。若 Worker 在短暂等待内完成并提交，API 可直接以 HTTP
+`200` 返回终态。否则仍返回 `202` / `PENDING`，使用原有请求状态接口继续查询。
+省略字段或传入 `false` 时，新受理的请求继续遵循默认异步契约。幂等重放仍返回已有请求的状态。
+
 Phase 6 RabbitMQ 可靠性验证：
 
 ```powershell
