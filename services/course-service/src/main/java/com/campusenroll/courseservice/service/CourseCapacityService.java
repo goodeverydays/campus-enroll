@@ -25,6 +25,11 @@ public class CourseCapacityService {
 
     @Transactional
     public CapacityMutationResponse reserve(long offeringId) {
+        repository.lockForCapacityMutation(offeringId);
+        return reserveLocked(offeringId);
+    }
+
+    private CapacityMutationResponse reserveLocked(long offeringId) {
         if (!repository.reserveCapacity(offeringId)) {
             CourseOffering offering = requireOffering(offeringId);
             if (!"OPEN".equals(offering.status())) {
@@ -40,8 +45,9 @@ public class CourseCapacityService {
 
     @Transactional
     public CapacityMutationResponse reserve(long offeringId, String requestId) {
+        repository.lockForCapacityMutation(offeringId);
         if (requestId == null || requestId.isBlank()) {
-            return reserve(offeringId);
+            return reserveLocked(offeringId);
         }
         reservationRepository.ensure(requestId, offeringId);
         CapacityReservation reservation = reservationRepository.lock(requestId)
@@ -50,13 +56,18 @@ public class CourseCapacityService {
         if ("RESERVED".equals(reservation.status())) {
             return response(requireOffering(offeringId));
         }
-        CapacityMutationResponse response = reserve(offeringId);
+        CapacityMutationResponse response = reserveLocked(offeringId);
         reservationRepository.markReserved(requestId);
         return response;
     }
 
     @Transactional
     public CapacityMutationResponse release(long offeringId) {
+        repository.lockForCapacityMutation(offeringId);
+        return releaseLocked(offeringId);
+    }
+
+    private CapacityMutationResponse releaseLocked(long offeringId) {
         if (!repository.releaseCapacity(offeringId)) {
             requireOffering(offeringId);
             throw new CourseCapacityException(40917, "Course offering has no reserved capacity to release");
@@ -66,8 +77,9 @@ public class CourseCapacityService {
 
     @Transactional
     public CapacityMutationResponse release(long offeringId, String requestId) {
+        repository.lockForCapacityMutation(offeringId);
         if (requestId == null || requestId.isBlank()) {
-            return release(offeringId);
+            return releaseLocked(offeringId);
         }
         CapacityReservation reservation = reservationRepository.lock(requestId).orElse(null);
         if (reservation == null) {
@@ -77,7 +89,7 @@ public class CourseCapacityService {
         if ("RELEASED".equals(reservation.status())) {
             return response(requireOffering(offeringId));
         }
-        CapacityMutationResponse response = release(offeringId);
+        CapacityMutationResponse response = releaseLocked(offeringId);
         reservationRepository.markReleased(requestId);
         return response;
     }

@@ -26,21 +26,40 @@ public class JwtTokenService {
     }
 
     public TokenResponse issue(TicketPrincipal principal) {
+        return encode(claims(Long.toString(principal.studentId()), "student")
+                .claim("student_id", principal.studentId())
+                .claim("legacy_system", principal.legacySystem())
+                .build());
+    }
+
+    public TokenResponse issueStudent(long studentId) {
+        return encode(claims(Long.toString(studentId), "student").claim("student_id", studentId).build());
+    }
+
+    public TokenResponse issueTeacher(long teacherId) {
+        return encode(claims(Long.toString(teacherId), "teacher").build());
+    }
+
+    public TokenResponse issueAdmin(String username) {
+        return encode(claims(username, "admin").build());
+    }
+
+    private JwtClaimsSet.Builder claims(String subject, String scope) {
         Instant issuedAt = Instant.now();
         long ttlSeconds = properties.jwt().ttlSeconds();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        return JwtClaimsSet.builder()
                 .issuer(properties.jwt().issuer())
-                .subject(Long.toString(principal.studentId()))
+                .subject(subject)
                 .audience(List.of(properties.jwt().audience()))
                 .issuedAt(issuedAt)
                 .expiresAt(issuedAt.plusSeconds(ttlSeconds))
                 .id(UUID.randomUUID().toString())
-                .claim("student_id", principal.studentId())
-                .claim("legacy_system", principal.legacySystem())
-                .claim("scope", "student")
-                .build();
+                .claim("scope", scope);
+    }
+
+    private TokenResponse encode(JwtClaimsSet claims) {
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
-        return new TokenResponse("Bearer", token, ttlSeconds);
+        return new TokenResponse("Bearer", token, properties.jwt().ttlSeconds());
     }
 }

@@ -23,6 +23,8 @@ function logout() {
       </RouterLink>
       <nav class="main-nav" aria-label="主导航">
         <RouterLink to="/courses">课程广场</RouterLink>
+        <RouterLink to="/teacher">教师工作台</RouterLink>
+        <RouterLink to="/admin">管理员入口</RouterLink>
         <RouterLink v-if="session.authenticated.value" to="/my-enrollments">我的课程</RouterLink>
       </nav>
       <div class="account-area">

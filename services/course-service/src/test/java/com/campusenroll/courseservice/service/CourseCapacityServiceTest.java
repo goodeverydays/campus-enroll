@@ -112,6 +112,6 @@ class CourseCapacityServiceTest {
     private static CourseOffering offering(String status, int selectedCount, int capacity) {
         return new CourseOffering(
                 10L, 20L, "CS101", "Algorithms", 30L, "2026 Fall",
-                40L, "Teacher", "01", capacity, selectedCount, status);
+                40L, "Teacher", "01", capacity, selectedCount, status, 0);
     }
 }

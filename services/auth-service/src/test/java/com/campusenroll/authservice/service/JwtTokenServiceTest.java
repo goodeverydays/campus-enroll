@@ -42,7 +42,19 @@ class JwtTokenServiceTest {
         assertThat(jwt.getIssuer().toString()).isEqualTo("https://campus-enroll.local");
         assertThat(jwt.getAudience()).containsExactly("campus-enroll-api");
         assertThat(jwt.getSubject()).isEqualTo("42");
+        assertThat(jwt.getClaimAsString("scope")).isEqualTo("student");
         assertThat(((Number) jwt.getClaim("student_id")).longValue()).isEqualTo(42L);
         assertThat(jwt.getClaimAsString("legacy_system")).isEqualTo("legacy-sis");
+
+        var localStudentJwt = decoder.decode(service.issueStudent(43L).accessToken());
+        assertThat(localStudentJwt.getSubject()).isEqualTo("43");
+        assertThat(localStudentJwt.getClaimAsString("scope")).isEqualTo("student");
+        assertThat(((Number) localStudentJwt.getClaim("student_id")).longValue()).isEqualTo(43L);
+        assertThat(localStudentJwt.getClaims()).doesNotContainKey("legacy_system");
+
+        var adminJwt = decoder.decode(service.issueAdmin("local-admin").accessToken());
+        assertThat(adminJwt.getSubject()).isEqualTo("local-admin");
+        assertThat(adminJwt.getClaimAsString("scope")).isEqualTo("admin");
+        assertThat(adminJwt.getClaims()).doesNotContainKeys("student_id", "legacy_system");
     }
 }

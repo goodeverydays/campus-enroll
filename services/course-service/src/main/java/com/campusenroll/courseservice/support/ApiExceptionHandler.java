@@ -36,6 +36,9 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler({
             ConstraintViolationException.class,
+            org.springframework.dao.DataIntegrityViolationException.class,
+            org.springframework.web.bind.MethodArgumentNotValidException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class,
             HandlerMethodValidationException.class,
             MissingServletRequestParameterException.class,
             MethodArgumentTypeMismatchException.class

@@ -24,10 +24,30 @@ spring:
                 - Path=/_internal/smoke/course
               filters:
                 - SetPath=/internal/info
+            - id: local-student-auth
+              uri: lb://auth-service
+              predicates:
+                - Path=/api/v1/auth/student/register,/api/v1/auth/student/login
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 2
+                    redis-rate-limiter.burstCapacity: 12
+                    redis-rate-limiter.requestedTokens: 1
+                    key-resolver: "#{@localStudentAuthKeyResolver}"
             - id: auth-service
               uri: lb://auth-service
               predicates:
                 - Path=/api/v1/auth/**
+            - id: teacher-roster
+              uri: lb://enrollment-service
+              predicates:
+                - Path=/api/v1/staff/teacher/offerings/*/roster
+            - id: teaching-operations
+              uri: lb://course-service
+              predicates:
+                - Path=/api/v1/staff/**
             - id: student-service
               uri: lb://student-service
               predicates:

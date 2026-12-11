@@ -33,6 +33,12 @@ describe('API client', () => {
     expect(failure).toMatchObject({ message: '课程已选', status: 409, code: 40901, requestId: 'request-test' });
   });
 
+  it('sends the selected teaching section with the course', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(envelope({}))));
+    await api.enroll(7, 102);
+    expect(JSON.parse(String(send.mock.calls[0][1]?.body))).toEqual({ courseId: 7, offeringId: 102 });
+  });
+
   it('polls an accepted enrollment request until it reaches success', async () => {
     const pending = { requestId: 'b9a81b72-b8db-44df-a372-91f47b10731d', courseId: 1, offeringId: 2, semesterId: 3, action: 'ENROLL' as const, status: 'PENDING' as const, failureCode: null, failureMessage: null, requestedAt: '2026-09-07T00:00:00', completedAt: null };
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(envelope({ ...pending, status: 'SUCCESS', completedAt: '2026-09-07T00:00:01' })), {

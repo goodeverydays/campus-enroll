@@ -42,7 +42,7 @@ class EnrollmentControllerTest {
 
     @Test
     void TestEnrollTrustedStudentReturnsAcceptedPendingResult() throws Exception {
-        when(enrollmentService.enroll(42L, "enroll-42", 100L))
+        when(enrollmentService.enroll(42L, "enroll-42", 100L, null))
                 .thenReturn(requestResponse());
 
         mockMvc.perform(post("/api/v1/enrollments")
@@ -56,7 +56,7 @@ class EnrollmentControllerTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.courseId").value(100));
-        verify(enrollmentService).enroll(42L, "enroll-42", 100L);
+        verify(enrollmentService).enroll(42L, "enroll-42", 100L, null);
     }
 
     @Test

@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue';
 import { api, getAccessToken, setAccessToken } from './api';
-import type { StudentProfile } from './types';
+import type { StudentProfile, TokenResponse } from './types';
 
 const state = reactive<{
   token: string | null;
@@ -29,7 +29,14 @@ async function refreshProfile(): Promise<void> {
 }
 
 async function signInWithTicket(ticket: string): Promise<void> {
-  const token = await api.exchangeTicket(ticket.trim());
+  await establishSession(await api.exchangeTicket(ticket.trim()));
+}
+
+async function signInWithStudentAccount(username: string, password: string): Promise<void> {
+  await establishSession(await api.loginStudent(username, password));
+}
+
+async function establishSession(token: TokenResponse): Promise<void> {
   setAccessToken(token.accessToken);
   state.token = token.accessToken;
   await refreshProfile();
@@ -47,6 +54,7 @@ export function useSession() {
     authenticated: computed(() => Boolean(state.token)),
     refreshProfile,
     signInWithTicket,
+    signInWithStudentAccount,
     signOut,
   };
 }

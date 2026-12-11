@@ -43,7 +43,7 @@ public class EnrollmentController {
             @Valid @RequestBody CreateEnrollmentRequest enrollmentRequest,
             HttpServletRequest request) {
         EnrollmentRequestResponse response = enrollmentService.enroll(
-                studentId, idempotencyKey, enrollmentRequest.courseId());
+                studentId, idempotencyKey, enrollmentRequest.courseId(), enrollmentRequest.offeringId());
         HttpStatus status = "PENDING".equals(response.status())
                 ? HttpStatus.ACCEPTED
                 : HttpStatus.OK;

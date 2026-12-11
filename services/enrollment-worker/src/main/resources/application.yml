@@ -31,6 +31,7 @@ spring:
       mandatory: true
     listener:
       simple:
+        concurrency: ${ENROLLMENT_WORKER_CONCURRENCY:2}
         acknowledge-mode: manual
         default-requeue-rejected: false
 

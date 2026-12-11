@@ -7,4 +7,6 @@ if removed == 0 then
   return -1
 end
 
-return redis.call('HINCRBY', KEYS[1], 'remaining', 1)
+redis.call('HINCRBY', KEYS[1], 'remaining', 1)
+-- A shrink can leave a negative remaining count while reservations are in flight.
+return 0

@@ -56,6 +56,7 @@ onMounted(load);
   <section class="page-container content-section">
     <div class="section-heading large-heading">
       <div><p class="eyebrow">My enrollments</p><h1>我的课程</h1><p>这里展示已正式落库的选课结果。</p></div>
+      <RouterLink class="button button-secondary" to="/timetable">我的周课表</RouterLink>
       <RouterLink class="button button-secondary" to="/courses">继续选课</RouterLink>
     </div>
     <p v-if="message" class="alert alert-success">{{ message }}</p>

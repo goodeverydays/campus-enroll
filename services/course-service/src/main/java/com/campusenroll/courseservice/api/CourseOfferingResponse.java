@@ -15,13 +15,14 @@ public record CourseOfferingResponse(
         int capacity,
         int selectedCount,
         int remainingCount,
-        String status) {
+        String status,
+        long version) {
 
     public static CourseOfferingResponse from(CourseOffering offering) {
         return new CourseOfferingResponse(
                 offering.id(), offering.courseId(), offering.courseCode(), offering.courseName(),
                 offering.semesterId(), offering.semesterName(), offering.teacherId(), offering.teacherName(),
                 offering.sectionNo(), offering.capacity(), offering.selectedCount(), offering.remainingCount(),
-                offering.status());
+                offering.status(), offering.version());
     }
 }

@@ -41,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ExtendWith(MockitoExtension.class)
 class EnrollmentApplicationServiceTest {
 
+    @Mock private com.campusenroll.enrollmentservice.messaging.EnrollmentCompletionReplies replies;
     @Mock private EnrollmentRepository repository;
     @Mock private StudentEligibilityClient studentClient;
     @Mock private AcademicClient academicClient;
@@ -60,7 +61,7 @@ class EnrollmentApplicationServiceTest {
         });
         service = new EnrollmentApplicationService(
                 repository, studentClient, academicClient, redisReservationService,
-                enrollmentPublisher, transactionTemplate);
+                enrollmentPublisher, transactionTemplate, replies);
     }
 
     @Test
@@ -224,7 +225,7 @@ class EnrollmentApplicationServiceTest {
 
     private static EnrollmentCandidate candidate() {
         return new EnrollmentCandidate(
-                20L, 10L, 30L, 1,
+                20L, 10L, 30L, 1, 3, 4,
                 List.of(new CourseSchedule(1, 1, 2, 1, 16)));
     }
 

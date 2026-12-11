@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.web.servlet.MockMvc;
 
+@org.springframework.context.annotation.Import(com.campusenroll.courseservice.config.StaffSecurity.class)
+@org.springframework.test.context.TestPropertySource(properties="JWT_SECRET_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 @WebMvcTest(ServiceInfoController.class)
 class ServiceInfoControllerTest {
 

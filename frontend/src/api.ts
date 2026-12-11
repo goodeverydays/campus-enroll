@@ -38,13 +38,17 @@ export function setAccessToken(token: string | null): void {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  adminToken?: string | null,
+): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   if (init.body) {
     headers.set('Content-Type', 'application/json');
   }
-  const token = getAccessToken();
+  const token = adminToken === undefined ? getAccessToken() : adminToken;
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
@@ -65,7 +69,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError('服务返回了无法解析的响应', response.status);
   }
   if (!response.ok || envelope.code !== 0) {
-    if (response.status === 401) {
+    if (response.status === 401 && adminToken === undefined) {
       setAccessToken(null);
     }
     throw new ApiError(
@@ -90,11 +94,42 @@ function queryString(values: Record<string, string | number | null | undefined>)
 }
 
 export const api = {
+  loginAdmin(username: string, password: string): Promise<TokenResponse> {
+    return request('/api/v1/auth/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }, null);
+  },
+
+  getAdminIdentity(token: string): Promise<{ username: string; role: 'ADMIN' }> {
+    return request('/api/v1/auth/admin/me', {}, token);
+  },
+
   exchangeTicket(ticket: string): Promise<TokenResponse> {
     return request('/api/v1/auth/sso/exchange', {
       method: 'POST',
       body: JSON.stringify({ ticket }),
     });
+  },
+
+  async localStudentRegistrationEnabled(): Promise<boolean> {
+    try {
+      return await request<boolean>('/api/v1/auth/student/options', {}, null);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return false;
+      throw error;
+    }
+  },
+
+  registerStudent(input: { studentNo: string; invitationCode: string; username: string; password: string }): Promise<boolean> {
+    return request('/api/v1/auth/student/register', { method: 'POST', body: JSON.stringify(input) }, null);
+  },
+
+  loginStudent(username: string, password: string): Promise<TokenResponse> {
+    return request('/api/v1/auth/student/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }, null);
   },
 
   getProfile(): Promise<StudentProfile> {
@@ -125,11 +160,11 @@ export const api = {
     return request('/api/v1/enrollments');
   },
 
-  enroll(courseId: number): Promise<EnrollmentRequest> {
+  enroll(courseId: number, offeringId?: number): Promise<EnrollmentRequest> {
     return request('/api/v1/enrollments', {
       method: 'POST',
       headers: { 'Idempotency-Key': `enroll-${crypto.randomUUID()}` },
-      body: JSON.stringify({ courseId }),
+      body: JSON.stringify({ courseId, offeringId }),
     });
   },
 

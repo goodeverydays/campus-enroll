@@ -24,6 +24,12 @@ public class EnrollmentMessagingConfig {
     }
 
     @Bean
+    Queue enrollmentCompletionQueue() {
+        return new Queue("campus.enrollment.reply." + java.util.UUID.randomUUID(),
+                false, true, true, java.util.Map.of("x-message-ttl", 2000));
+    }
+
+    @Bean
     Binding enrollmentBinding(
             Queue enrollmentQueue,
             DirectExchange enrollmentExchange,

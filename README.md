@@ -105,6 +105,32 @@ Invoke-RestMethod http://localhost:18083/actuator/health
 Invoke-RestMethod http://localhost:18083/internal/info
 ```
 
+## 本地管理员
+
+管理员使用单独的账号和密码登录。学生继续通过原教务系统的 SSO Ticket 登录。
+
+启动本地 Compose 服务并构建新镜像后，在 Bash 中运行以下命令初始化本地数据库里的
+管理员账号。账号支持 1–64 个 ASCII 字母、数字、点、下划线或连字符。密码至少 12 个
+字符，最多 72 个 UTF-8 字节。初始化进程只连接本地数据库，退出后正常服务仍可使用该账号。
+
+```bash
+read -r -p '管理员账号: ' CAMPUS_ADMIN_USERNAME
+read -r -s -p '管理员密码: ' CAMPUS_ADMIN_PASSWORD
+printf '\n'
+export CAMPUS_ADMIN_USERNAME CAMPUS_ADMIN_PASSWORD
+docker compose run --rm --no-deps \
+  -e SPRING_PROFILES_ACTIVE=local-admin-bootstrap \
+  -e CAMPUS_ADMIN_USERNAME -e CAMPUS_ADMIN_PASSWORD auth-service
+unset CAMPUS_ADMIN_USERNAME CAMPUS_ADMIN_PASSWORD
+```
+
+同一账号可重复初始化，数据库会保留原密码哈希。若库中已有其他管理员账号，
+初始化会报错。该命令仅用于本地开发数据库。
+
+打开本地前端的 `/admin`，登录后页面会显示通过服务端校验的管理员身份。对应 API
+为 `POST /api/v1/auth/admin/login` 和 `GET /api/v1/auth/admin/me`，后者要求管理员
+Bearer Token。
+
 ## 仅构建后端
 
 需要 JDK 21；Maven 由 Wrapper 固定为 3.9.16：
@@ -124,7 +150,7 @@ ID，不创建跨库外键。详细设计见 [docs/database-design.md](docs/data
 
 Compose 初始化 SQL 仅负责创建数据库和授权。各服务通过自己的 Flyway 迁移维护表：
 
-- `auth-service`: `V1__create_auth_schema.sql`
+- `auth-service`: `V1__create_auth_schema.sql`、`V2__create_local_admin_account.sql`
 - `student-service`: `V1__create_student_schema.sql`
 - `course-service`: `V1__create_course_schema.sql`
 - `enrollment-service`: `V1__create_enrollment_schema.sql`
@@ -282,3 +308,46 @@ docker compose down
 ## License
 
 本项目采用 [MIT License](LICENSE)。
+
+## 教学业务入口
+
+学生通过“我的课程 → 我的周课表”查看已确认教学班的教师、地点、星期、节次与教学周。
+选课接口接受可选的 `offeringId`，页面提交所点班次，旧客户端仅传 `courseId` 时沿用原有分配方式。
+
+教师入口为 `/teacher`。在本地开发数据库已有教师目录记录后，通过以下 Bash 命令绑定账号；
+教师 ID 使用课程服务 teacher 表对应记录的 id。重复执行同一绑定会保留原密码。
+
+```bash
+read -r -p '教师 ID: ' CAMPUS_TEACHER_ID
+read -r -p '教师账号: ' CAMPUS_TEACHER_USERNAME
+read -rs -p '教师密码: ' CAMPUS_TEACHER_PASSWORD
+printf '\n'
+export CAMPUS_TEACHER_ID CAMPUS_TEACHER_USERNAME CAMPUS_TEACHER_PASSWORD
+docker compose run --rm --no-deps -e SPRING_PROFILES_ACTIVE=local-teacher-bootstrap \
+  -e CAMPUS_TEACHER_ID -e CAMPUS_TEACHER_USERNAME -e CAMPUS_TEACHER_PASSWORD auth-service
+unset CAMPUS_TEACHER_ID CAMPUS_TEACHER_USERNAME CAMPUS_TEACHER_PASSWORD
+```
+
+认证服务的 Flyway V3 创建教师登录表。管理员在 `/admin` 登录后可维护课程，按已有学期和教师创建计划班，填写课时与容量，在选课窗口开放班级并查看选课人数。课程及选课服务须与网关使用相同的 JWT 密钥、发行者和受众。
+
+## 隔离演示学生注册
+
+默认使用原教务系统 SSO。仅在使用合成学籍和独立数据库的演示或测试栈中，将认证服务的
+`SPRING_PROFILES_ACTIVE` 设置为 `local-student-registration` 并重启认证服务。通过网关访问
+`/register` 完成注册，再从 `/login` 使用账号登录。`/sso` 仍接受原教务系统的 Ticket。
+当认证服务未启用该配置，或同时启用 `prod` / `production` 时，注册和本地账号登录均不可用。
+
+为每条已有的合成学籍生成独立的 32 字节随机邀请码（URL 安全 Base64，无填充，例如用
+`python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` 在隔离环境生成）。
+用运维脚本将合成学籍的内部 ID、准确学号、邀请码的 SHA-256 十六进制摘要及 UTC 到期
+时间写入认证库的 `local_student_invitation`，私下把原码交给对应测试员。认证服务根据
+邀请码记录绑定学籍；注册表单只收学号、邀请码、用户名和密码。邀请码过期、已用或学号
+不符时注册失败。账号只具备学生权限。不得为真实学生预置本地邀请码。
+
+例如，以下语句在认证库内为一条合成学籍预置 24 小时有效的邀请。参数由演示环境的操作
+员从合成名册及生成的邀请码取得。
+
+```sql
+INSERT INTO local_student_invitation (student_id, student_no, code_hash, expires_at)
+VALUES (?, ?, ?, UTC_TIMESTAMP(3) + INTERVAL 1 DAY);
+```

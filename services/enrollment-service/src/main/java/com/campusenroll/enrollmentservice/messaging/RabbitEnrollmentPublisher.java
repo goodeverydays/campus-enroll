@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class RabbitEnrollmentPublisher {
 
+    private final EnrollmentCompletionReplies replies;
     private final RabbitTemplate rabbitTemplate;
     private final EnrollmentMessagingProperties properties;
     private final ObjectMapper objectMapper;
@@ -27,7 +28,8 @@ public class RabbitEnrollmentPublisher {
             RabbitTemplate rabbitTemplate,
             EnrollmentMessagingProperties properties,
             ObjectMapper objectMapper,
-            EnrollmentPublisherMetrics metrics) {
+            EnrollmentPublisherMetrics metrics, EnrollmentCompletionReplies replies) {
+        this.replies = replies;
         this.rabbitTemplate = rabbitTemplate;
         this.properties = properties;
         this.objectMapper = objectMapper;
@@ -44,6 +46,7 @@ public class RabbitEnrollmentPublisher {
                     .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
                     .setHeader("x-enrollment-attempt", 1)
                     .build();
+            message.getMessageProperties().setReplyTo(replies.replyTo(task.requestId()));
             CorrelationData correlation = new CorrelationData(task.requestId());
             rabbitTemplate.send(properties.exchange(), properties.routingKey(), message, correlation);
             CorrelationData.Confirm confirm = correlation.getFuture().get(
