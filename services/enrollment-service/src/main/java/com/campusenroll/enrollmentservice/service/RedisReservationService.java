@@ -38,7 +38,9 @@ public class RedisReservationService {
                 key(candidate.courseId(), candidate.offeringId()),
                 Integer.toString(candidate.remainingCount()),
                 Long.toString(studentId),
-                requestId);
+                requestId,
+                Integer.toString(candidate.capacity()),
+                Long.toString(candidate.offeringVersion()));
         if (result == DUPLICATE) {
             throw new EnrollmentBusinessException(40910, "Course is already reserved for this student");
         }

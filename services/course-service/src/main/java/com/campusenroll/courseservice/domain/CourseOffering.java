@@ -12,7 +12,8 @@ public record CourseOffering(
         String sectionNo,
         int capacity,
         int selectedCount,
-        String status) {
+        String status,
+        long version) {
 
     public int remainingCount() {
         return Math.max(0, capacity - selectedCount);

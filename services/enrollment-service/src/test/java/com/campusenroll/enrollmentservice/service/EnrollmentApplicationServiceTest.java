@@ -41,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ExtendWith(MockitoExtension.class)
 class EnrollmentApplicationServiceTest {
 
+    @Mock private com.campusenroll.enrollmentservice.messaging.EnrollmentCompletionReplies replies;
     @Mock private EnrollmentRepository repository;
     @Mock private StudentEligibilityClient studentClient;
     @Mock private AcademicClient academicClient;
@@ -60,7 +61,7 @@ class EnrollmentApplicationServiceTest {
         });
         service = new EnrollmentApplicationService(
                 repository, studentClient, academicClient, redisReservationService,
-                enrollmentPublisher, transactionTemplate);
+                enrollmentPublisher, transactionTemplate, replies);
     }
 
     @Test
@@ -73,6 +74,7 @@ class EnrollmentApplicationServiceTest {
 
         assertThat(response.status()).isEqualTo("PENDING");
         verify(studentClient).requireEligible(1L);
+        org.mockito.Mockito.verifyNoInteractions(replies);
         verify(redisReservationService).reserve(candidate, 1L, "request-1");
         ArgumentCaptor<EnrollmentTask> taskCaptor = ArgumentCaptor.forClass(EnrollmentTask.class);
         verify(enrollmentPublisher).publish(taskCaptor.capture());
@@ -212,9 +214,53 @@ class EnrollmentApplicationServiceTest {
         verify(repository, never()).dropEnrollment(anyLong());
     }
 
+    @Test
+    void optInReturnsCommittedEnrollmentForSpecifiedOffering() {
+        var pending = request("ENROLL", "PENDING", null, null);
+        var completed = request("ENROLL", "SUCCESS", null, null);
+        var latch = new java.util.concurrent.CountDownLatch(0);
+        prepareNewEnrollment(candidate(), pending, 10L);
+        when(replies.register("request-1")).thenReturn(latch);
+        when(replies.observed(latch)).thenReturn(true);
+        when(repository.findRequestByRequestId("request-1")).thenReturn(Optional.of(completed));
+
+        var response = service.enroll(1L, "key-1", 20L, 10L, true);
+
+        assertThat(response.status()).isEqualTo("SUCCESS");
+        assertThat(response.offeringId()).isEqualTo(10L);
+        verify(enrollmentPublisher).publish(any());
+        verify(replies).unregister("request-1", latch);
+    }
+
+    @Test
+    void optInTimeoutLeavesPendingRequestAvailableForPolling() {
+        var pending = request("ENROLL", "PENDING", null, null);
+        var completed = request("ENROLL", "SUCCESS", null, null);
+        var latch = new java.util.concurrent.CountDownLatch(1);
+        prepareNewEnrollment(candidate(), pending);
+        when(replies.register("request-1")).thenReturn(latch);
+        when(repository.findRequestByRequestId("request-1")).thenReturn(Optional.of(completed));
+
+        var response = service.enroll(1L, "key-1", 20L, null, true);
+
+        assertThat(response.status()).isEqualTo("PENDING");
+        verify(replies).observed(latch);
+        verify(replies).unregister("request-1", latch);
+        verify(repository, never()).findRequestByRequestId("request-1");
+        assertThat(service.findRequest(1L, response.requestId()).status()).isEqualTo("SUCCESS");
+    }
+
     private void prepareNewEnrollment(EnrollmentCandidate candidate, EnrollmentRequestRecord pending) {
+        prepareNewEnrollment(candidate, pending, null);
+    }
+
+    private void prepareNewEnrollment(EnrollmentCandidate candidate, EnrollmentRequestRecord pending, Long offeringId) {
         when(repository.findRequestByIdempotency(1L, "key-1")).thenReturn(Optional.empty());
-        when(academicClient.findCandidate(20L)).thenReturn(candidate);
+        if (offeringId == null) {
+            when(academicClient.findCandidate(20L)).thenReturn(candidate);
+        } else {
+            when(academicClient.findOffering(20L, offeringId)).thenReturn(candidate);
+        }
         when(repository.createRequest(anyString(), anyString(), anyLong(), anyLong(), anyLong(), anyLong(), anyString()))
                 .thenReturn(pending);
         when(repository.lockRequest(100L)).thenReturn(Optional.of(pending));
@@ -224,7 +270,7 @@ class EnrollmentApplicationServiceTest {
 
     private static EnrollmentCandidate candidate() {
         return new EnrollmentCandidate(
-                20L, 10L, 30L, 1,
+                20L, 10L, 30L, 1, 3, 4,
                 List.of(new CourseSchedule(1, 1, 2, 1, 16)));
     }
 

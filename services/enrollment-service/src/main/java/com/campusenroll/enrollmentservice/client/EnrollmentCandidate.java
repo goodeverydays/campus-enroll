@@ -7,6 +7,8 @@ public record EnrollmentCandidate(
         long offeringId,
         long semesterId,
         int remainingCount,
+        int capacity,
+        long offeringVersion,
         List<CourseSchedule> schedules) {
 
     public EnrollmentCandidate {

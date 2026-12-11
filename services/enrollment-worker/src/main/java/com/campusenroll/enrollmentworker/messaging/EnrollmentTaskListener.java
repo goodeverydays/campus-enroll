@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class EnrollmentTaskListener {
 
+    private static final java.util.regex.Pattern REPLY_QUEUE = java.util.regex.Pattern.compile(
+            "campus\\.enrollment\\.reply\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
     private final EnrollmentWorkerService workerService;
     private final ObjectMapper objectMapper;
     private final ReliableRabbitPublisher rabbitPublisher;
@@ -56,6 +59,7 @@ public class EnrollmentTaskListener {
             workerService.process(task);
             channel.basicAck(deliveryTag, false);
             metrics.record("processed");
+            notifyCompletion(message, channel, task.requestId());
         } catch (RuntimeException exception) {
             int currentAttempt = attempt(message);
             if (currentAttempt < properties.maxAttempts()) {
@@ -89,6 +93,20 @@ public class EnrollmentTaskListener {
                 channel.basicNack(deliveryTag, false, true);
                 metrics.record("requeue");
             }
+        }
+    }
+
+    private void notifyCompletion(Message original, Channel channel, String requestId) {
+        String queue = original.getMessageProperties().getReplyTo();
+        if (queue == null || !REPLY_QUEUE.matcher(queue).matches()) {
+            return;
+        }
+        try {
+            // Publication is optional and occurs after the DB commit and task ACK.
+            channel.basicPublish("", queue, false, null,
+                    requestId.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        } catch (IOException | RuntimeException unavailable) {
+            metrics.record("completion_hint_failed");
         }
     }
 

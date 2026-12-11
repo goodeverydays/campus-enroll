@@ -33,8 +33,9 @@ class RabbitEnrollmentPublisherTest {
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private final EnrollmentPublisherMetrics metrics = new EnrollmentPublisherMetrics(meterRegistry);
+    private final EnrollmentCompletionReplies replies = mock(EnrollmentCompletionReplies.class);
     private final RabbitEnrollmentPublisher publisher =
-            new RabbitEnrollmentPublisher(rabbitTemplate, properties, objectMapper, metrics);
+            new RabbitEnrollmentPublisher(rabbitTemplate, properties, objectMapper, metrics, replies);
 
     @Test
     void TestPublishEnrollmentTaskUsesConfiguredRoute() {
@@ -69,7 +70,7 @@ class RabbitEnrollmentPublisherTest {
                 .when(failingObjectMapper)
                 .writeValueAsBytes(task);
         RabbitEnrollmentPublisher failingPublisher =
-                new RabbitEnrollmentPublisher(rabbitTemplate, properties, failingObjectMapper, metrics);
+                new RabbitEnrollmentPublisher(rabbitTemplate, properties, failingObjectMapper, metrics, replies);
 
         assertThatThrownBy(() -> failingPublisher.publish(task))
                 .isInstanceOf(EnrollmentDependencyException.class)

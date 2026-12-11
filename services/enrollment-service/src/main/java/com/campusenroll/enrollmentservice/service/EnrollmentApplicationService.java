@@ -12,6 +12,8 @@ import com.campusenroll.enrollmentservice.client.StudentEligibilityClient;
 import com.campusenroll.enrollmentservice.domain.EnrollmentRecord;
 import com.campusenroll.enrollmentservice.domain.EnrollmentRequestRecord;
 import com.campusenroll.enrollmentservice.messaging.EnrollmentTask;
+import com.campusenroll.enrollmentservice.messaging.EnrollmentCompletionReplies;
+import org.springframework.dao.DataAccessException;
 import com.campusenroll.enrollmentservice.messaging.RabbitEnrollmentPublisher;
 import com.campusenroll.enrollmentservice.repository.EnrollmentRepository;
 import com.campusenroll.enrollmentservice.support.EnrollmentBusinessException;
@@ -26,6 +28,7 @@ public class EnrollmentApplicationService {
     private static final String ENROLL = "ENROLL";
     private static final String DROP = "DROP";
 
+    private final EnrollmentCompletionReplies replies;
     private final EnrollmentRepository repository;
     private final StudentEligibilityClient studentClient;
     private final AcademicClient academicClient;
@@ -39,7 +42,8 @@ public class EnrollmentApplicationService {
             AcademicClient academicClient,
             RedisReservationService redisReservationService,
             RabbitEnrollmentPublisher enrollmentPublisher,
-            TransactionTemplate transactionTemplate) {
+            TransactionTemplate transactionTemplate, EnrollmentCompletionReplies replies) {
+        this.replies = replies;
         this.repository = repository;
         this.studentClient = studentClient;
         this.academicClient = academicClient;
@@ -49,28 +53,58 @@ public class EnrollmentApplicationService {
     }
 
     public EnrollmentRequestResponse enroll(long studentId, String idempotencyKey, long courseId) {
+        return enroll(studentId, idempotencyKey, courseId, null, false);
+    }
+
+    public EnrollmentRequestResponse enroll(long studentId, String idempotencyKey, long courseId, Long offeringId,
+            boolean waitForCompletion) {
         var existing = repository.findRequestByIdempotency(studentId, idempotencyKey);
         if (existing.isPresent()) {
             validateReplay(existing.get(), ENROLL, courseId);
+            if (offeringId != null && offeringId != existing.get().offeringId()) {
+                throw new EnrollmentBusinessException(40915, "Idempotency key belongs to another offering");
+            }
             return EnrollmentRequestResponse.from(existing.get());
         }
 
         studentClient.requireEligible(studentId);
-        EnrollmentCandidate candidate = repository.findActiveEnrollment(studentId, courseId)
+        EnrollmentCandidate candidate = offeringId != null ? academicClient.findOffering(courseId, offeringId) : repository.findActiveEnrollment(studentId, courseId)
                 .map(enrollment -> new EnrollmentCandidate(
                         enrollment.courseId(),
                         enrollment.offeringId(),
                         enrollment.semesterId(),
-                        0,
+                        0, 0, 0,
                         List.of()))
                 .orElseGet(() -> academicClient.findCandidate(courseId));
         Registration registration = register(
                 studentId, idempotencyKey, candidate, ENROLL);
         validateReplay(registration.request(), ENROLL, courseId);
+            if (offeringId != null && offeringId != registration.request().offeringId()) {
+                throw new EnrollmentBusinessException(40915, "Idempotency key belongs to another offering");
+            }
         if (!registration.created()) {
             return EnrollmentRequestResponse.from(registration.request());
         }
-        return queueEnrollment(registration.request(), candidate);
+        var request = registration.request();
+        if (!waitForCompletion) {
+            return queueEnrollment(request, candidate);
+        }
+        var latch = replies.register(request.requestId());
+        try {
+            var accepted = queueEnrollment(request, candidate);
+            // Dispatch has committed. The reply is only a wake-up hint. The
+            // owner-checked database read remains authoritative.
+            if ("PENDING".equals(accepted.status()) && replies.observed(latch)) {
+                try {
+                    return findRequest(studentId, request.requestId());
+                } catch (DataAccessException unavailable) {
+                    return accepted;
+                }
+            }
+            return accepted;
+        } finally {
+            replies.unregister(request.requestId(), latch);
+        }
     }
 
     public EnrollmentRequestResponse drop(long studentId, String idempotencyKey, long courseId) {
@@ -86,7 +120,7 @@ public class EnrollmentApplicationService {
         EnrollmentRecord enrollment = repository.findActiveEnrollment(studentId, courseId)
                 .orElseThrow(() -> new EnrollmentBusinessException(40914, "Course is not currently enrolled"));
         EnrollmentCandidate candidate = new EnrollmentCandidate(
-                enrollment.courseId(), enrollment.offeringId(), enrollment.semesterId(), 0, List.of());
+                enrollment.courseId(), enrollment.offeringId(), enrollment.semesterId(), 0, 0, 0, List.of());
         Registration registration = register(studentId, idempotencyKey, candidate, DROP);
         validateReplay(registration.request(), DROP, courseId);
         if (!registration.created() && !"PENDING".equals(registration.request().status())) {

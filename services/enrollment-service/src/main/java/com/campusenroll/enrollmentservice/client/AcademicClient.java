@@ -58,7 +58,7 @@ public class AcademicClient {
     public EnrollmentCandidate findOffering(long courseId, long offeringId) {
         try {
             RemoteOffering placeholder = new RemoteOffering(
-                    offeringId, courseId, 0, 0, 0, 0, "OPEN");
+                    offeringId, courseId, 0, 0, 0, 0, "OPEN", 0);
             return findDetail(courseId, placeholder);
         } catch (RestClientResponseException exception) {
             throw translate(exception, "Course Service rejected the offering request");
@@ -94,7 +94,10 @@ public class AcademicClient {
         }
         RemoteOfferingDetail detail = detailResponse.data();
         if (detail.offering().courseId() != courseId) {
-            throw new EnrollmentDependencyException("Course Service returned an inconsistent offering");
+            throw new EnrollmentBusinessException(40912, "Offering does not belong to this course");
+        }
+        if (!"OPEN".equals(detail.offering().status())) {
+            throw new EnrollmentBusinessException(40912, "Offering is closed");
         }
         List<CourseSchedule> schedules = detail.schedules() == null
                 ? List.of()
@@ -111,6 +114,8 @@ public class AcademicClient {
                 detail.offering().id(),
                 detail.offering().semesterId(),
                 detail.offering().remainingCount(),
+                detail.offering().capacity(),
+                detail.offering().version(),
                 schedules);
     }
 
@@ -154,7 +159,8 @@ public class AcademicClient {
             int capacity,
             int selectedCount,
             int remainingCount,
-            String status) {
+            String status,
+            long version) {
     }
 
     private record RemoteOfferingDetail(

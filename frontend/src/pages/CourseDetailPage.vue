@@ -43,7 +43,7 @@ async function load() {
   }
 }
 
-async function enroll() {
+async function enroll(offeringId: number) {
   if (!session.authenticated.value) {
     await router.push({ path: '/login', query: { redirect: route.fullPath } });
     return;
@@ -52,7 +52,7 @@ async function enroll() {
   errorMessage.value = '';
   message.value = '';
   try {
-    const accepted = await api.enroll(courseId);
+    const accepted = await api.enroll(courseId, offeringId);
     const result = await waitForEnrollmentRequest(accepted);
     if (result.status === 'FAILED') {
       throw new ApiError(result.failureMessage || '选课失败', 409, undefined, result.requestId);
@@ -100,7 +100,7 @@ onMounted(load);
             <div class="capacity-copy"><strong>{{ detail.offering.remainingCount }}</strong><span>/ {{ detail.offering.capacity }} 个剩余名额</span></div>
             <div class="capacity-track" aria-hidden="true"><span :style="{ width: `${Math.max(0, detail.offering.remainingCount / detail.offering.capacity * 100)}%` }" /></div>
           </div>
-          <button class="button button-primary" type="button" :disabled="detail.offering.status !== 'OPEN' || detail.offering.remainingCount < 1 || actionCourseId === courseId" @click="enroll">
+          <button class="button button-primary" type="button" :disabled="detail.offering.status !== 'OPEN' || detail.offering.remainingCount < 1 || actionCourseId === courseId" @click="enroll(detail.offering.id)">
             {{ actionCourseId === courseId ? '正在确认结果…' : detail.offering.remainingCount < 1 ? '名额已满' : '提交选课' }}
           </button>
         </article>

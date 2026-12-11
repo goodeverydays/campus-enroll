@@ -30,7 +30,8 @@ public class JdbcAcademicCatalogRepository implements AcademicCatalogRepository 
                    o.section_no,
                    o.capacity,
                    o.selected_count,
-                   o.status
+                   o.status,
+                   o.version
             FROM course_offering o
             JOIN course c ON c.id = o.course_id
             JOIN semester s ON s.id = o.semester_id
@@ -125,6 +126,22 @@ public class JdbcAcademicCatalogRepository implements AcademicCatalogRepository 
     }
 
     @Override
+    public void lockForCapacityMutation(long offeringId) {
+        // Match the semester -> offering order used by section edits. A shared
+        // semester lock still allows concurrent enrollments in different sections.
+        var parameters = Map.of("offeringId", offeringId);
+        jdbcTemplate.queryForList("""
+                SELECT id FROM semester
+                WHERE id = (SELECT semester_id FROM course_offering WHERE id = :offeringId)
+                FOR SHARE
+                """, parameters, Long.class);
+        // Take the parent X lock before the reservation INSERT checks its FK.
+        jdbcTemplate.queryForList("""
+                SELECT id FROM course_offering WHERE id = :offeringId FOR UPDATE
+                """, parameters, Long.class);
+    }
+
+    @Override
     public boolean reserveCapacity(long offeringId) {
         return jdbcTemplate.update("""
                 UPDATE course_offering o
@@ -166,6 +183,7 @@ public class JdbcAcademicCatalogRepository implements AcademicCatalogRepository 
                 resultSet.getString("section_no"),
                 resultSet.getInt("capacity"),
                 resultSet.getInt("selected_count"),
-                resultSet.getString("status"));
+                resultSet.getString("status"),
+                resultSet.getLong("version"));
     }
 }

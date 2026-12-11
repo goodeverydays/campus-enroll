@@ -20,6 +20,8 @@ public interface AcademicCatalogRepository {
 
     List<CourseSchedule> findSchedules(long offeringId);
 
+    void lockForCapacityMutation(long offeringId);
+
     boolean reserveCapacity(long offeringId);
 
     boolean releaseCapacity(long offeringId);

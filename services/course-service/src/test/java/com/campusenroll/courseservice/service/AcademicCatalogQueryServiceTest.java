@@ -95,7 +95,7 @@ class AcademicCatalogQueryServiceTest {
     private static CourseOffering offering() {
         return new CourseOffering(
                 5L, 2L, "CS101", "Distributed Systems", 1L, "2026 Fall", 4L,
-                "Test Teacher", "01", 30, 7, "OPEN");
+                "Test Teacher", "01", 30, 7, "OPEN", 0);
     }
 
     private static Course course() {

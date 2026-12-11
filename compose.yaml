@@ -208,6 +208,9 @@ services:
         MODULE: course-service
     environment:
       <<: *app-environment
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env}
+      JWT_ISSUER: ${JWT_ISSUER:-https://campus-enroll.local}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-campus-enroll-api}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:18083:8083"
     depends_on:
@@ -225,6 +228,9 @@ services:
         MODULE: enrollment-service
     environment:
       <<: [*app-environment, *redis-environment, *rabbitmq-environment]
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Set JWT_SECRET_BASE64 in .env}
+      JWT_ISSUER: ${JWT_ISSUER:-https://campus-enroll.local}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-campus-enroll-api}
       STUDENT_SERVICE_BASE_URL: http://student-service:8082
       COURSE_SERVICE_BASE_URL: http://course-service:8083
     ports:

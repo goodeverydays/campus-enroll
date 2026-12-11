@@ -33,7 +33,7 @@ class RedisReservationServiceTest {
         doReturn(0L).when(redisTemplate).execute(
                 any(RedisScript.class),
                 eq(List.of(RedisReservationService.key(20L, 10L))),
-                eq("1"), eq("7"), eq("request-1"));
+                eq("1"), eq("7"), eq("request-1"), eq("3"), eq("4"));
 
         service.reserve(candidate(), 7L, "request-1");
     }
@@ -44,7 +44,7 @@ class RedisReservationServiceTest {
         doReturn(-1L).when(redisTemplate).execute(
                 any(RedisScript.class),
                 eq(List.of(RedisReservationService.key(20L, 10L))),
-                eq("1"), eq("7"), eq("request-1"));
+                eq("1"), eq("7"), eq("request-1"), eq("3"), eq("4"));
 
         assertThatThrownBy(() -> service.reserve(candidate(), 7L, "request-1"))
                 .isInstanceOfSatisfying(
@@ -58,7 +58,7 @@ class RedisReservationServiceTest {
         doReturn(-2L).when(redisTemplate).execute(
                 any(RedisScript.class),
                 eq(List.of(RedisReservationService.key(20L, 10L))),
-                eq("1"), eq("7"), eq("request-1"));
+                eq("1"), eq("7"), eq("request-1"), eq("3"), eq("4"));
 
         assertThatThrownBy(() -> service.reserve(candidate(), 7L, "request-1"))
                 .isInstanceOfSatisfying(
@@ -78,6 +78,6 @@ class RedisReservationServiceTest {
     }
 
     private static EnrollmentCandidate candidate() {
-        return new EnrollmentCandidate(20L, 10L, 30L, 1, List.of());
+        return new EnrollmentCandidate(20L, 10L, 30L, 1, 3, 4, List.of());
     }
 }
