@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { catalogQuery, rememberedCatalog } from '../catalogLocation';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, api, waitForEnrollmentRequest } from '../api';
 import StatusChip from '../components/StatusChip.vue';
@@ -72,7 +73,7 @@ onMounted(load);
 
 <template>
   <section class="page-container detail-page">
-    <RouterLink class="back-link" to="/courses">← 返回课程广场</RouterLink>
+    <RouterLink class="back-link" :to="{ path: '/courses', query: Object.keys(route.query).length ? route.query : catalogQuery(rememberedCatalog) }">← 返回课程广场</RouterLink>
     <div v-if="loading" class="detail-loading">正在加载课程详情…</div>
     <p v-else-if="errorMessage && !course" class="alert alert-danger">{{ errorMessage }}</p>
     <template v-else-if="course">

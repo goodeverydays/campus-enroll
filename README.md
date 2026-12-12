@@ -356,3 +356,7 @@ unset CAMPUS_TEACHER_ID CAMPUS_TEACHER_USERNAME CAMPUS_TEACHER_PASSWORD
 INSERT INTO local_student_invitation (student_id, student_no, code_hash, expires_at)
 VALUES (?, ?, ?, UTC_TIMESTAMP(3) + INTERVAL 1 DAY);
 ```
+
+## 本地课程演示
+
+[可选合成名册和演示入口](scripts/demo/README.md)适用于本地一次性数据库。正常启动不导入合成名册，学生演示注册需显式开启。

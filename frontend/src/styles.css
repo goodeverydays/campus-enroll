@@ -129,3 +129,35 @@ label { display: grid; gap: 8px; color: #4d6259; font-size: 13px; font-weight: 6
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.demo-login { gap: clamp(24px, 5vw, 72px); grid-template-columns: 1fr 1fr; }
+.demo-login-story { padding: clamp(26px, 5vw, 70px); border-radius: 28px; color: #fafaff;
+  background: radial-gradient(ellipse at 88% 18%, #6159ba, transparent 58%), #25235c; }
+.demo-login-story h1 { font-family: inherit; }
+.demo-login-story .eyebrow, .demo-login-story > p:not(.eyebrow) { color: #e3e0ff; }
+.demo-login .auth-card { border: 1px solid #dedcf2; }
+.demo-login .button-primary { background: #4338a0; color: #fff; }
+.workspace-toolbar { background: #faf9ff; border-bottom: 1px solid #e0def1; }
+.workspace-toolbar .brand-mark { background: #4338a0; color: #fff; }
+.workspace { display: grid; grid-template-columns: 190px minmax(0, 1fr); }
+.workspace-collapsed { grid-template-columns: 100px minmax(0, 1fr); }
+.workspace-sidebar { padding: 22px 12px; background: #f2f0fa; border-right: 1px solid #e0def1; }
+.workspace-collapse { width: 100%; }
+.workspace-side-links { display: grid; gap: 8px; margin-top: 22px; }
+.workspace-side-links a, .workspace-tabs a { padding: 9px 12px; border-radius: 8px; }
+.workspace-side-links .router-link-active, .workspace-tabs .router-link-active { color: #30257a; background: #e5e0fa; }
+.workspace-collapsed .workspace-side-links { display: none; }
+.workspace-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; background: #faf9ff; }
+.workspace-drawer-toggle, .workspace-shade { display: none; }
+@media (max-width: 760px) {
+  .demo-login { grid-template-columns: 1fr; }
+  .workspace { display: block; }
+  .workspace-toolbar .brand { margin-right: auto; }
+  .workspace-drawer-toggle { display: inline-flex; }
+  .workspace-sidebar { display: none; position: fixed; z-index: 21; inset: 0 auto 0 0; width: min(240px, 85vw); }
+  .workspace-sidebar-open, .workspace-collapsed .workspace-side-links { display: block; }
+  .workspace-side-links a { display: block; }
+  .workspace-collapse { display: none; }
+  .workspace-shade { display: block; position: fixed; inset: 0; z-index: 20; background: #201a46aa; border: 0; }
+  .workspace-tabs { padding-inline: 14px; }
+}

@@ -66,10 +66,11 @@ watch(() => [route.path, route.query.ticket], async ([path, queryTicket], _, onC
 </script>
 
 <template>
-  <section class="auth-page page-container">
-    <div v-if="localLogin && route.path === '/login'" class="auth-story">
-      <h1>学生登录</h1>
-      <p>使用演示名册邀请创建的学生账号登录。</p>
+  <section class="auth-page page-container" :class="{ 'demo-login': localLogin }">
+    <div v-if="localLogin && route.path === '/login'" class="auth-story demo-login-story">
+      <p class="eyebrow">CampusEnroll · 学生工作区</p>
+      <h1>演示学生登录</h1>
+      <p>请使用合成名册中的演示账号。请勿输入真实学校的账号或密码。</p>
     </div>
     <div v-else class="auth-story">
       <p class="eyebrow">统一身份入口</p>
@@ -82,6 +83,7 @@ watch(() => [route.path, route.query.ticket], async ([path, queryTicket], _, onC
       </ol>
     </div>
     <form v-if="localLogin && route.path === '/login'" class="auth-card" @submit.prevent="signInLocally">
+      <h2>登录学生工作区</h2>
       <p v-if="route.query.registered === '1'" role="status">注册成功，请登录。</p>
       <label>用户名 <input v-model.trim="username" autocomplete="username" maxlength="64" required /></label>
       <label>密码 <input v-model="password" type="password" autocomplete="current-password" maxlength="72" required /></label>

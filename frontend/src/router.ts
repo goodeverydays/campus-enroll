@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { rememberCatalog } from './catalogLocation';
 import { useSession } from './session';
 import CoursesPage from './pages/CoursesPage.vue';
 import CourseDetailPage from './pages/CourseDetailPage.vue';
@@ -34,4 +35,8 @@ router.beforeEach((to) => {
     return '/courses';
   }
   return true;
+});
+
+router.afterEach((to, _, failure) => {
+  if (!failure && to.path === '/courses') rememberCatalog(to.query);
 });

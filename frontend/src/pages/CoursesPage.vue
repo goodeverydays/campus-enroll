@@ -1,41 +1,57 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, api } from '../api';
+import { catalogQuery, readCatalogLocation } from '../catalogLocation';
 import StatusChip from '../components/StatusChip.vue';
 import type { CourseSummary, PageResponse, Semester } from '../types';
 
 const route = useRoute();
 const router = useRouter();
-const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '');
-const semesterId = ref(typeof route.query.semesterId === 'string' ? Number(route.query.semesterId) : undefined);
+const keyword = ref('');
+const semesterId = ref<number>();
 const semesters = ref<Semester[]>([]);
 const courses = ref<PageResponse<CourseSummary>>({ items: [], page: 0, size: 12, totalElements: 0, totalPages: 0 });
 const loading = ref(true);
 const errorMessage = ref('');
 
-async function load(page = 0) {
+let requestNumber = 0;
+async function fetchCatalog() {
+  const request = ++requestNumber;
+  const filters = readCatalogLocation(route.query);
+  keyword.value = filters.keyword;
+  semesterId.value = filters.semesterId;
   loading.value = true;
   errorMessage.value = '';
   try {
-    courses.value = await api.getCourses({ keyword: keyword.value.trim(), semesterId: semesterId.value, page, size: 12 });
-    await router.replace({ query: { keyword: keyword.value.trim() || undefined, semesterId: semesterId.value } });
+    const result = await api.getCourses({ ...filters, size: 12 });
+    if (request === requestNumber) courses.value = result;
   } catch (error) {
+    if (request !== requestNumber) return;
     errorMessage.value = error instanceof ApiError && error.requestId
       ? `${error.message}（请求 ${error.requestId}）`
       : error instanceof Error ? error.message : '课程加载失败';
   } finally {
-    loading.value = false;
+    if (request === requestNumber) loading.value = false;
   }
 }
 
+async function load(page = 0) {
+  const query = catalogQuery({ keyword: keyword.value.trim(), semesterId: semesterId.value, page });
+  const destination = { path: '/courses', query };
+  if (router.resolve(destination).fullPath === route.fullPath) await fetchCatalog();
+  else await router.push(destination);
+}
+
+watch(() => route.fullPath, () => {
+  if (route.path === '/courses') void fetchCatalog();
+}, { immediate: true });
 onMounted(async () => {
   try {
     semesters.value = await api.getSemesters();
   } catch {
     semesters.value = [];
   }
-  await load(Number(route.query.page || 0));
 });
 </script>
 
@@ -83,7 +99,7 @@ onMounted(async () => {
       <div v-for="index in 6" :key="index" class="course-card skeleton-card" />
     </div>
     <div v-else-if="courses.items.length" class="course-grid">
-      <RouterLink v-for="course in courses.items" :key="course.id" class="course-card" :to="`/courses/${course.id}`">
+      <RouterLink v-for="course in courses.items" :key="course.id" class="course-card" :to="{ path: `/courses/${course.id}`, query: route.query }">
         <div class="course-card-top">
           <span class="course-code">{{ course.code }}</span>
           <StatusChip :status="course.status" />
