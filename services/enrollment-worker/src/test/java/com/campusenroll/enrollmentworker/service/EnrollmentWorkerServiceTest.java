@@ -64,7 +64,7 @@ class EnrollmentWorkerServiceTest {
         verify(repository).createEnrollment(
                 1L, 20L, 10L, 30L, "request-1", task().schedules());
         verify(repository).markRequestSuccess(100L);
-        verify(redisCompensator, never()).release(anyLong(), anyLong(), anyLong());
+        verify(redisCompensator, never()).release(anyLong(), anyLong(), anyLong(), any());
     }
 
     @Test
@@ -86,7 +86,7 @@ class EnrollmentWorkerServiceTest {
 
         service.process(task());
 
-        verify(redisCompensator).release(20L, 10L, 1L);
+        verify(redisCompensator).release(20L, 10L, 1L, "request-1");
         verify(repository).markRequestFailed(100L, 40911, "Offering is full");
         verify(courseCapacityClient, never()).release(anyLong(), any());
     }
@@ -104,7 +104,7 @@ class EnrollmentWorkerServiceTest {
                 .hasMessage("database write failed");
 
         verify(courseCapacityClient).release(10L, "request-1");
-        verify(redisCompensator, never()).release(anyLong(), anyLong(), anyLong());
+        verify(redisCompensator, never()).release(anyLong(), anyLong(), anyLong(), any());
         verify(repository, never()).markRequestSuccess(anyLong());
     }
 
@@ -117,7 +117,7 @@ class EnrollmentWorkerServiceTest {
 
         service.process(task());
 
-        verify(redisCompensator).release(20L, 10L, 1L);
+        verify(redisCompensator).release(20L, 10L, 1L, "request-1");
         verify(repository).markRequestFailed(100L, 40910, "Course is already enrolled");
         verify(courseCapacityClient, never()).reserve(anyLong(), any());
     }
@@ -129,7 +129,7 @@ class EnrollmentWorkerServiceTest {
         service.failAfterRetries(task(), "Retry attempts exhausted", 3, "WorkerDependencyException");
 
         verify(courseCapacityClient).release(10L, "request-1");
-        verify(redisCompensator).release(20L, 10L, 1L);
+        verify(redisCompensator).release(20L, 10L, 1L, "request-1");
         verify(repository).markRequestFailed(100L, 50301, "Retry attempts exhausted");
         verify(repository).recordDeadLetter("request-1", 3, "WorkerDependencyException");
     }
@@ -141,7 +141,7 @@ class EnrollmentWorkerServiceTest {
         service.failAfterRetries(task(), "Retry attempts exhausted", 3, "IllegalStateException");
 
         verify(courseCapacityClient, never()).release(anyLong(), any());
-        verify(redisCompensator, never()).release(anyLong(), anyLong(), anyLong());
+        verify(redisCompensator, never()).release(anyLong(), anyLong(), anyLong(), any());
         verify(repository, never()).markRequestFailed(anyLong(), anyInt(), any());
         verify(repository, never()).recordDeadLetter(any(), anyInt(), any());
     }

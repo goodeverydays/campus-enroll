@@ -72,9 +72,9 @@ class RedisReservationServiceTest {
         doReturn(-1L).when(redisTemplate).execute(
                 any(RedisScript.class),
                 eq(List.of(RedisReservationService.key(20L, 10L))),
-                eq("7"));
+                eq("7"), eq("req"));
 
-        assertThat(service.release(20L, 10L, 7L)).isFalse();
+        assertThat(service.release(20L, 10L, 7L, "req")).isFalse();
     }
 
     private static EnrollmentCandidate candidate() {

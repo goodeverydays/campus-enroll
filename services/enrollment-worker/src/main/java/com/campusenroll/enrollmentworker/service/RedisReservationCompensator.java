@@ -22,12 +22,12 @@ public class RedisReservationCompensator {
         this.releaseScript.setResultType(Long.class);
     }
 
-    public boolean release(long courseId, long offeringId, long studentId) {
+    public boolean release(long courseId, long offeringId, long studentId, String sourceRequestId) {
         try {
             Long result = redisTemplate.execute(
                     releaseScript,
                     List.of(key(courseId, offeringId)),
-                    Long.toString(studentId));
+                    Long.toString(studentId), sourceRequestId);
             if (result == null) {
                 throw new WorkerDependencyException("Redis returned an empty compensation result");
             }

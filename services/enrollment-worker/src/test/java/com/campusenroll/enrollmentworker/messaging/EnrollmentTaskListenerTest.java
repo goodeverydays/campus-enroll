@@ -34,6 +34,18 @@ class EnrollmentTaskListenerTest {
     private final EnrollmentWorkerMetrics metrics = new EnrollmentWorkerMetrics(meterRegistry);
     private EnrollmentTaskListener listener;
 
+    @Test
+    void runtimeAckFailureAfterCommitMustNotCreateRetryOrDeadLetter() throws Exception {
+        Message original = message(task(), 3);
+        doThrow(new IllegalStateException("channel closed")).when(channel).basicAck(7L, false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> listener.consume(original, channel))
+                .isInstanceOf(IllegalStateException.class).hasMessage("channel closed");
+        verify(workerService).process(task());
+        org.mockito.Mockito.verifyNoMoreInteractions(workerService);
+        org.mockito.Mockito.verifyNoInteractions(rabbitPublisher);
+    }
+
     @BeforeEach
     void setUp() {
         listener = new EnrollmentTaskListener(

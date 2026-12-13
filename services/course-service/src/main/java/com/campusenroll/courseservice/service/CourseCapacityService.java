@@ -83,6 +83,12 @@ public class CourseCapacityService {
         }
         CapacityReservation reservation = reservationRepository.lock(requestId).orElse(null);
         if (reservation == null) {
+            // Imported rows have already been counted but have no reservation.
+            // Under the offering lock, persist a released receipt exactly once.
+            if (requestId.matches("legacy-[0-9]+")) {
+                reservationRepository.ensure(requestId, offeringId);
+                return releaseLocked(offeringId);
+            }
             return response(requireOffering(offeringId));
         }
         validateOffering(requestId, offeringId, reservation);

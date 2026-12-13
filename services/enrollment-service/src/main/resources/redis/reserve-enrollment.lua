@@ -18,7 +18,11 @@ elseif #version > #cached_version or (#version == #cached_version and version > 
 end
 
 local student_field = 'student:' .. ARGV[2]
-if redis.call('HEXISTS', KEYS[1], student_field) == 1 then
+local owner = redis.call('HGET', KEYS[1], student_field)
+if owner == ARGV[3] then
+    return 0
+end
+if owner then
     return -1
 end
 

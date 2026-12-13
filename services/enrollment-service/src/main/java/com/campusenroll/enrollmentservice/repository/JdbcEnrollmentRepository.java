@@ -86,17 +86,12 @@ public class JdbcEnrollmentRepository implements EnrollmentRepository {
 
     @Override
     public void lockStudent(long studentId) {
+        // Both insert and duplicate-key update hold the row exclusively until commit.
         jdbcTemplate.update("""
                 INSERT INTO student_enrollment_lock (student_id)
                 VALUES (:studentId)
                 ON DUPLICATE KEY UPDATE student_id = VALUES(student_id)
                 """, Map.of("studentId", studentId));
-        jdbcTemplate.queryForObject("""
-                SELECT student_id
-                FROM student_enrollment_lock
-                WHERE student_id = :studentId
-                FOR UPDATE
-                """, Map.of("studentId", studentId), Long.class);
     }
 
     @Override

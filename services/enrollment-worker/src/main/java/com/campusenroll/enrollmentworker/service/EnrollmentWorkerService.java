@@ -129,6 +129,8 @@ public class EnrollmentWorkerService {
             WorkerEnrollmentRequest request,
             int code,
             String message) {
+        // A previous attempt may have lost the response after the course commit.
+        courseCapacityClient.release(request.offeringId(), request.requestId());
         releaseRedis(request);
         repository.markRequestFailed(request.id(), code, message);
     }
@@ -148,6 +150,6 @@ public class EnrollmentWorkerService {
 
     private void releaseRedis(WorkerEnrollmentRequest request) {
         redisCompensator.release(
-                request.courseId(), request.offeringId(), request.studentId());
+                request.courseId(), request.offeringId(), request.studentId(), request.requestId());
     }
 }

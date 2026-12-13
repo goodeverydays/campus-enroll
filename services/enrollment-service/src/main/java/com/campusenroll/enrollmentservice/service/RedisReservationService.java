@@ -52,11 +52,11 @@ public class RedisReservationService {
         }
     }
 
-    public boolean release(long courseId, long offeringId, long studentId) {
+    public boolean release(long courseId, long offeringId, long studentId, String sourceRequestId) {
         Long result = execute(
                 releaseScript,
                 key(courseId, offeringId),
-                Long.toString(studentId));
+                Long.toString(studentId), sourceRequestId);
         return result >= 0;
     }
 

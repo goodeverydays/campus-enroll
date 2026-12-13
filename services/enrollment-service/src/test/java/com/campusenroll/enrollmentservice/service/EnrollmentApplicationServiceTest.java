@@ -44,6 +44,7 @@ class EnrollmentApplicationServiceTest {
     @Mock private com.campusenroll.enrollmentservice.messaging.EnrollmentCompletionReplies replies;
     @Mock private EnrollmentRepository repository;
     @Mock private StudentEligibilityClient studentClient;
+    @Mock private EnrollmentOutbox outbox;
     @Mock private AcademicClient academicClient;
     @Mock private RedisReservationService redisReservationService;
     @Mock private RabbitEnrollmentPublisher enrollmentPublisher;
@@ -61,7 +62,10 @@ class EnrollmentApplicationServiceTest {
         });
         service = new EnrollmentApplicationService(
                 repository, studentClient, academicClient, redisReservationService,
-                enrollmentPublisher, transactionTemplate, replies);
+                enrollmentPublisher, transactionTemplate, replies, outbox);
+        lenient().when(outbox.lockState(anyString())).thenReturn(
+                EnrollmentOutbox.DispatchState.NEW, EnrollmentOutbox.DispatchState.PREPARED);
+        lenient().when(outbox.matches(anyString(), any())).thenReturn(true);
     }
 
     @Test
@@ -153,21 +157,28 @@ class EnrollmentApplicationServiceTest {
     }
 
     @Test
-    void TestPublisherFailureReleasesRedisAndPersistsFailure() {
-        EnrollmentCandidate candidate = candidate();
-        EnrollmentRequestRecord pending = request("ENROLL", "PENDING", null, null);
-        EnrollmentRequestRecord failed = request("ENROLL", "FAILED", "50300", "RabbitMQ is unavailable");
-        prepareNewEnrollment(candidate, pending);
-        when(repository.findRequestByRequestId("request-1")).thenReturn(Optional.of(failed));
-        doThrow(new EnrollmentDependencyException("RabbitMQ is unavailable"))
-                .when(enrollmentPublisher).publish(any());
+    void uncertainPublishKeepsReservationAndDurableRetry() {
+        var pending = request("ENROLL", "PENDING", null, null);
+        prepareNewEnrollment(candidate(), pending);
+        doThrow(new EnrollmentDependencyException("unavailable")).when(enrollmentPublisher).publish(any());
+        assertThat(service.enroll(1L, "key-1", 20L).status()).isEqualTo("PENDING");
+        verify(outbox).append(pending, candidate(), null);
+        verify(outbox).defer(eq("request-1"), any());
+        verify(outbox, never()).complete(anyString());
+        verify(redisReservationService, never()).release(anyLong(), anyLong(), anyLong(), any());
+    }
 
-        assertThatThrownBy(() -> service.enroll(1L, "key-1", 20L))
-                .isInstanceOf(EnrollmentDependencyException.class)
-                .hasMessage("RabbitMQ is unavailable");
-
-        verify(redisReservationService).release(20L, 10L, 1L);
-        verify(repository).markRequestFailed(100L, 50300, "RabbitMQ is unavailable");
+    @Test
+    void lateDropCannotRemoveReactivatedRow() {
+        var pending = request("DROP", "PENDING", null, null);
+        when(repository.findRequestByIdempotency(1L, "old")).thenReturn(Optional.of(pending));
+        when(repository.lockRequest(100L)).thenReturn(Optional.of(pending));
+        when(repository.findActiveEnrollment(1L,20L)).thenReturn(Optional.of(enrollment("ENROLLED")));
+        when(outbox.matches(eq("request-1"),any())).thenReturn(false);
+        when(repository.findRequestByRequestId("request-1")).thenReturn(Optional.of(pending));
+        assertThatThrownBy(() -> service.drop(1L,"old",20L)).isInstanceOf(EnrollmentBusinessException.class);
+        verify(repository, never()).dropEnrollment(anyLong());
+        org.mockito.Mockito.verifyNoInteractions(academicClient, redisReservationService);
     }
 
     @Test
@@ -186,13 +197,13 @@ class EnrollmentApplicationServiceTest {
 
         assertThat(response.status()).isEqualTo("SUCCESS");
         verify(academicClient).release(10L, "enroll-request-0");
-        verify(redisReservationService).release(20L, 10L, 1L);
+        verify(redisReservationService).release(20L, 10L, 1L, "enroll-request-0");
         verify(repository).dropEnrollment(200L);
         verify(enrollmentPublisher, never()).publish(any());
     }
 
     @Test
-    void TestDropCapacityFailureRestoresRedisReservation() {
+    void dropCapacityFailureDoesNotTouchRedis() {
         EnrollmentRecord active = enrollment("ENROLLED");
         EnrollmentRequestRecord pending = request("DROP", "PENDING", null, null);
         EnrollmentRequestRecord failed = request("DROP", "FAILED", "40917", "Capacity release underflow");
@@ -202,7 +213,7 @@ class EnrollmentApplicationServiceTest {
                 .thenReturn(pending);
         when(repository.lockRequest(100L)).thenReturn(Optional.of(pending));
         when(repository.findRequestByRequestId("request-1")).thenReturn(Optional.of(failed));
-        when(redisReservationService.release(20L, 10L, 1L)).thenReturn(true);
+
         doThrow(new EnrollmentBusinessException(40917, "Capacity release underflow"))
                 .when(academicClient).release(10L, "enroll-request-0");
 
@@ -210,7 +221,7 @@ class EnrollmentApplicationServiceTest {
                 .isInstanceOfSatisfying(EnrollmentBusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo(40917));
 
-        verify(redisReservationService).restore(20L, 10L, 1L, "request-1");
+        org.mockito.Mockito.verifyNoInteractions(redisReservationService);
         verify(repository, never()).dropEnrollment(anyLong());
     }
 

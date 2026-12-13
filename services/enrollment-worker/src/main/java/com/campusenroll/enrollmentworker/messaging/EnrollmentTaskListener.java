@@ -57,9 +57,6 @@ public class EnrollmentTaskListener {
 
         try {
             workerService.process(task);
-            channel.basicAck(deliveryTag, false);
-            metrics.record("processed");
-            notifyCompletion(message, channel, task.requestId());
         } catch (RuntimeException exception) {
             int currentAttempt = attempt(message);
             if (currentAttempt < properties.maxAttempts()) {
@@ -87,13 +84,19 @@ public class EnrollmentTaskListener {
                         "Enrollment worker retry attempts exhausted",
                         currentAttempt,
                         exception.getClass().getSimpleName());
-                channel.basicAck(deliveryTag, false);
-                metrics.record("dead_letter");
             } catch (RuntimeException finalizationFailure) {
                 channel.basicNack(deliveryTag, false, true);
                 metrics.record("requeue");
+                return;
             }
+            channel.basicAck(deliveryTag, false);
+            metrics.record("dead_letter");
+            return;
         }
+        // Processing committed. A lost ACK belongs to broker redelivery, not business retries.
+        channel.basicAck(deliveryTag, false);
+        metrics.record("processed");
+        notifyCompletion(message, channel, task.requestId());
     }
 
     private void notifyCompletion(Message original, Channel channel, String requestId) {
@@ -124,12 +127,13 @@ public class EnrollmentTaskListener {
                     exchange,
                     routingKey,
                     routedMessage(original, nextAttempt, failureType));
-            channel.basicAck(deliveryTag, false);
-            metrics.record(successOutcome);
         } catch (RuntimeException publishFailure) {
             channel.basicNack(deliveryTag, false, true);
             metrics.record("requeue");
+            return;
         }
+        channel.basicAck(deliveryTag, false);
+        metrics.record(successOutcome);
     }
 
     private static Message routedMessage(Message original, int attempt, String failureType) {

@@ -28,6 +28,7 @@ public class EnrollmentApplicationService {
     private static final String ENROLL = "ENROLL";
     private static final String DROP = "DROP";
 
+    private final EnrollmentOutbox outbox;
     private final EnrollmentCompletionReplies replies;
     private final EnrollmentRepository repository;
     private final StudentEligibilityClient studentClient;
@@ -42,7 +43,8 @@ public class EnrollmentApplicationService {
             AcademicClient academicClient,
             RedisReservationService redisReservationService,
             RabbitEnrollmentPublisher enrollmentPublisher,
-            TransactionTemplate transactionTemplate, EnrollmentCompletionReplies replies) {
+            TransactionTemplate transactionTemplate, EnrollmentCompletionReplies replies, EnrollmentOutbox outbox) {
+        this.outbox = outbox;
         this.replies = replies;
         this.repository = repository;
         this.studentClient = studentClient;
@@ -77,7 +79,7 @@ public class EnrollmentApplicationService {
                         List.of()))
                 .orElseGet(() -> academicClient.findCandidate(courseId));
         Registration registration = register(
-                studentId, idempotencyKey, candidate, ENROLL);
+                studentId, idempotencyKey, candidate, ENROLL, null);
         validateReplay(registration.request(), ENROLL, courseId);
             if (offeringId != null && offeringId != registration.request().offeringId()) {
                 throw new EnrollmentBusinessException(40915, "Idempotency key belongs to another offering");
@@ -121,7 +123,7 @@ public class EnrollmentApplicationService {
                 .orElseThrow(() -> new EnrollmentBusinessException(40914, "Course is not currently enrolled"));
         EnrollmentCandidate candidate = new EnrollmentCandidate(
                 enrollment.courseId(), enrollment.offeringId(), enrollment.semesterId(), 0, 0, 0, List.of());
-        Registration registration = register(studentId, idempotencyKey, candidate, DROP);
+        Registration registration = register(studentId, idempotencyKey, candidate, DROP, enrollment);
         validateReplay(registration.request(), DROP, courseId);
         if (!registration.created() && !"PENDING".equals(registration.request().status())) {
             return EnrollmentRequestResponse.from(registration.request());
@@ -151,46 +153,56 @@ public class EnrollmentApplicationService {
             if (!"PENDING".equals(locked.status())) {
                 return ProcessingResult.success(EnrollmentRequestResponse.from(locked));
             }
-            repository.lockStudent(locked.studentId());
-            if (repository.findActiveEnrollment(locked.studentId(), locked.courseId()).isPresent()) {
-                return fail(locked, 40910, "Course is already enrolled");
-            }
-            if (repository.hasScheduleConflict(
-                    locked.studentId(), locked.semesterId(), candidate.schedules())) {
-                return fail(locked, 40913, "Course schedule conflicts with an existing enrollment");
-            }
-
-            boolean redisReserved = false;
-            try {
-                redisReservationService.reserve(
-                        candidate, locked.studentId(), locked.requestId());
-                redisReserved = true;
-                enrollmentPublisher.publish(new EnrollmentTask(
-                        locked.requestId(),
-                        locked.studentId(),
-                        locked.courseId(),
-                        locked.offeringId(),
-                        locked.semesterId(),
-                        candidate.schedules(),
-                        Instant.now()));
+            var dispatch = outbox.lockState(locked.requestId());
+            if (dispatch == EnrollmentOutbox.DispatchState.CONFIRMED) {
                 return ProcessingResult.success(EnrollmentRequestResponse.from(locked));
+            }
+            try {
+                if (dispatch == EnrollmentOutbox.DispatchState.NEW) {
+                    repository.lockStudent(locked.studentId());
+                    if (repository.findActiveEnrollment(locked.studentId(), locked.courseId()).isPresent()) {
+                        releaseOwnMarker(locked);
+                        return fail(locked, 40910, "Course is already enrolled");
+                    }
+                    if (repository.hasScheduleConflict(locked.studentId(), locked.semesterId(), candidate.schedules())) {
+                        releaseOwnMarker(locked);
+                        return fail(locked, 40913, "Course schedule conflicts with an existing enrollment");
+                    }
+                    redisReservationService.reserve(candidate, locked.studentId(), locked.requestId());
+                    outbox.prepare(locked.requestId());
+                }
             } catch (EnrollmentBusinessException exception) {
-                compensateRedisReservation(locked, redisReserved, exception);
                 return fail(locked, exception.code(), exception.getMessage());
             } catch (EnrollmentDependencyException exception) {
-                compensateRedisReservation(locked, redisReserved, exception);
-                repository.markRequestFailed(locked.id(), 50300, exception.getMessage());
-                return ProcessingResult.failure(reload(locked.requestId()), exception);
-            } catch (RuntimeException exception) {
-                compensateRedisReservation(locked, redisReserved, exception);
-                throw exception;
+                // Retry an unavailable reservation store with the same owner.
+                outbox.defer(locked.requestId(), exception);
             }
+            return ProcessingResult.success(EnrollmentRequestResponse.from(locked));
         });
         if (result == null) {
             throw new IllegalStateException("Enrollment transaction returned no result");
         }
         if (result.failure() != null) {
             throw result.failure();
+        }
+        if ("PENDING".equals(result.response().status())) {
+            // Commit preparation before contacting RabbitMQ. Replays after an
+            // uncertain confirm never repeat the admission decision.
+            transactionTemplate.execute(status -> {
+                var locked = repository.lockRequest(request.id()).orElseThrow();
+                if ("PENDING".equals(locked.status())
+                        && outbox.lockState(locked.requestId()) == EnrollmentOutbox.DispatchState.PREPARED) {
+                    try {
+                        enrollmentPublisher.publish(new EnrollmentTask(
+                                locked.requestId(), locked.studentId(), locked.courseId(), locked.offeringId(),
+                                locked.semesterId(), candidate.schedules(), Instant.now()));
+                        outbox.complete(locked.requestId());
+                    } catch (EnrollmentDependencyException uncertain) {
+                        outbox.defer(locked.requestId(), uncertain);
+                    }
+                }
+                return null;
+            });
         }
         return result.response();
     }
@@ -208,25 +220,24 @@ public class EnrollmentApplicationService {
             if (enrollment == null) {
                 return fail(locked, 40914, "Course is not currently enrolled");
             }
-            boolean redisReleased = false;
-            boolean capacityReleased = false;
-            try {
-                redisReleased = redisReservationService.release(
-                        enrollment.courseId(), enrollment.offeringId(), locked.studentId());
-                academicClient.release(enrollment.offeringId(), enrollment.sourceRequestId());
-                capacityReleased = true;
-                repository.dropEnrollment(enrollment.id());
-                repository.markRequestSuccess(locked.id());
-                return ProcessingResult.success(reload(locked.requestId()));
-            } catch (EnrollmentBusinessException exception) {
-                compensateDrop(
-                        locked, enrollment, redisReleased, capacityReleased, exception);
-                return fail(locked, exception.code(), exception.getMessage());
-            } catch (RuntimeException exception) {
-                compensateDrop(
-                        locked, enrollment, redisReleased, capacityReleased, exception);
-                throw exception;
+            if (locked.offeringId() != enrollment.offeringId() || locked.semesterId() != enrollment.semesterId()
+                    || !outbox.matches(locked.requestId(), enrollment)) {
+                return fail(locked, 40914, "Original enrollment is no longer active");
             }
+            String source = enrollment.sourceRequestId() == null
+                    ? "legacy-" + enrollment.id() : enrollment.sourceRequestId();
+            try {
+                academicClient.release(enrollment.offeringId(), source);
+            } catch (EnrollmentBusinessException exception) {
+                return fail(locked, exception.code(), exception.getMessage());
+            }
+            // Complete forward after uncertain failures. Releasing the same
+            // course reservation or Redis owner twice is a no-op.
+            redisReservationService.release(enrollment.courseId(), enrollment.offeringId(), locked.studentId(), source);
+            repository.dropEnrollment(enrollment.id());
+            outbox.complete(locked.requestId());
+            repository.markRequestSuccess(locked.id());
+            return ProcessingResult.success(reload(locked.requestId()));
         });
         if (result == null) {
             throw new IllegalStateException("Drop transaction returned no result");
@@ -241,13 +252,11 @@ public class EnrollmentApplicationService {
             long studentId,
             String idempotencyKey,
             EnrollmentCandidate candidate,
-            String action) {
+            String action, EnrollmentRecord target) {
         try {
             Registration registration = transactionTemplate.execute(status -> {
-                var existing = repository.findRequestByIdempotency(studentId, idempotencyKey);
-                if (existing.isPresent()) {
-                    return new Registration(existing.get(), false);
-                }
+                // The unique (student_id, idempotency_key) index arbitrates concurrent
+                // registrations. On conflict, read the winner after rollback below.
                 EnrollmentRequestRecord created = repository.createRequest(
                         UUID.randomUUID().toString(),
                         idempotencyKey,
@@ -256,6 +265,7 @@ public class EnrollmentApplicationService {
                         candidate.offeringId(),
                         candidate.semesterId(),
                         action);
+                outbox.append(created, candidate, target);
                 return new Registration(created, true);
             });
             if (registration == null) {
@@ -292,44 +302,27 @@ public class EnrollmentApplicationService {
         }
     }
 
-    private void compensateRedisReservation(
-            EnrollmentRequestRecord request,
-            boolean redisReserved,
-            RuntimeException original) {
-        if (redisReserved) {
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${campus.outbox.interval-ms:1000}")
+    public void recoverPending() {
+        for (String id : outbox.due()) {
             try {
-                redisReservationService.release(
-                        request.courseId(), request.offeringId(), request.studentId());
-            } catch (RuntimeException compensationFailure) {
-                original.addSuppressed(compensationFailure);
+                var request = repository.findRequestByRequestId(id).orElseThrow();
+                if (DROP.equals(request.action())) {
+                    processDrop(request);
+                } else {
+                    queueEnrollment(request, outbox.snapshot(id));
+                }
+            } catch (RuntimeException failure) {
+                outbox.defer(id, failure);
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Dispatch {} deferred ({})",
+                        id, failure.getClass().getSimpleName());
             }
         }
     }
 
-    private void compensateDrop(
-            EnrollmentRequestRecord request,
-            EnrollmentRecord enrollment,
-            boolean redisReleased,
-            boolean capacityReleased,
-            RuntimeException original) {
-        if (capacityReleased) {
-            try {
-                academicClient.reserve(enrollment.offeringId(), enrollment.sourceRequestId());
-            } catch (RuntimeException compensationFailure) {
-                original.addSuppressed(compensationFailure);
-            }
-        }
-        if (redisReleased) {
-            try {
-                redisReservationService.restore(
-                        enrollment.courseId(),
-                        enrollment.offeringId(),
-                        request.studentId(),
-                        request.requestId());
-            } catch (RuntimeException compensationFailure) {
-                original.addSuppressed(compensationFailure);
-            }
-        }
+    private void releaseOwnMarker(EnrollmentRequestRecord request) {
+        redisReservationService.release(request.courseId(), request.offeringId(),
+                request.studentId(), request.requestId());
     }
 
     private record Registration(EnrollmentRequestRecord request, boolean created) {
